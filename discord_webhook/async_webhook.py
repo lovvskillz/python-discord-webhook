@@ -3,7 +3,6 @@ import json
 import logging
 from contextlib import asynccontextmanager
 from functools import partial
-from http.client import HTTPException
 
 from . import DiscordWebhook
 
@@ -81,10 +80,7 @@ class AsyncDiscordWebhook(DiscordWebhook):
         :return: Response of the sent webhook
         """
         while response.status_code == 429:
-            errors = response.json()
-            if not response.headers.get("Via"):
-                raise HTTPException(errors)
-            wh_sleep = float(errors["retry_after"]) + 0.15
+            wh_sleep = self._rate_limit_delay(response)
             logger.error(
                 "Webhook rate limited: sleeping for {wh_sleep} seconds...".format(
                     wh_sleep=round(wh_sleep, 2)
