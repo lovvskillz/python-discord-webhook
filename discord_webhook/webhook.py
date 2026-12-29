@@ -415,6 +415,19 @@ class DiscordWebhook:
             timeout=self.timeout,
         )
 
+    @staticmethod
+    def _rate_limit_delay(response) -> float:
+        try:
+            errors = json.loads(response.content)
+        except ValueError as exc:
+            raise HTTPException("Invalid JSON in HTTP 429 response") from exc
+        if not response.headers.get("Via"):
+            raise HTTPException(errors)
+        try:
+            return float(errors["retry_after"]) + 0.15
+        except (KeyError, TypeError, ValueError) as exc:
+            raise HTTPException("Invalid retry_after in HTTP 429 response") from exc
+
     def handle_rate_limit(self, response, request):
         """
         Handle the rate limit by resending the webhook until a successful response.
@@ -423,10 +436,7 @@ class DiscordWebhook:
         :return: Response of the sent webhook
         """
         while response.status_code == 429:
-            errors = json.loads(response.content.decode("utf-8"))
-            if not response.headers.get("Via"):
-                raise HTTPException(errors)
-            wh_sleep = float(errors["retry_after"]) + 0.15
+            wh_sleep = self._rate_limit_delay(response)
             logger.error(
                 f"Webhook rate limited: sleeping for {wh_sleep:.2f} seconds..."
             )
